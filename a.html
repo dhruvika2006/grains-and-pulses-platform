@@ -1,0 +1,105 @@
+<?php
+session_start();
+include 'db_connection.php'; // Database connection
+
+// Ensure user is logged in
+if (!isset($_SESSION['user_id'])) {
+    header("Location: login.php");
+    exit();
+}
+
+$user_id = $_SESSION['user_id'];
+
+// Secure query to fetch cart items
+$query = "SELECT * FROM cart WHERE user_id = ?";
+$stmt = mysqli_prepare($conn, $query);
+mysqli_stmt_bind_param($stmt, "i", $user_id);
+mysqli_stmt_execute($stmt);
+$result = mysqli_stmt_get_result($stmt);
+
+$cartItems = [];
+while ($row = mysqli_fetch_assoc($result)) {
+    $cartItems[] = $row;
+}
+
+// Redirect if cart is empty
+if (empty($cartItems)) {
+    header("Location: index.php");
+    exit();
+}
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Checkout</title>
+    <link rel="stylesheet" href="styles.css"> <!-- External CSS -->
+    <style>
+        body { font-family: Arial, sans-serif; background: #f8f8f8; margin: 0; padding: 0; }
+        .checkout-container { width: 60%; margin: auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1); }
+        .cart-item { display: flex; align-items: center; border-bottom: 1px solid #ddd; padding: 10px; }
+        .cart-item img { width: 80px; height: 80px; object-fit: cover; border-radius: 5px; margin-right: 15px; }
+        .cart-item h3 { margin: 0; font-size: 18px; }
+        .cart-item p { margin: 5px 0; color: #555; }
+        .total-amount { font-size: 20px; font-weight: bold; margin-top: 20px; }
+        .form-group { margin: 10px 0; }
+        input, select, button { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 5px; }
+        button { background: #ff5722; color: white; font-size: 16px; cursor: pointer; border: none; }
+        button:hover { background: #e64a19; }
+    </style>
+</head>
+<body>
+
+<div class="checkout-container">
+    <h2>🛒 Order Summary</h2>
+
+    <div class="cart-items">
+        <?php 
+        $totalPrice = 0;
+        foreach ($cartItems as $item): 
+            $totalPrice += $item['price'] * $item['quantity'];
+
+            // Fix image path issue
+            $imagePath = (!empty($item['image_url']) && file_exists($item['image_url'])) ? $item['image_url'] : "uploads/default.jpg";
+        ?>
+            <div class="cart-item">
+                <img src="<?= htmlspecialchars($imagePath) ?>" alt="Product">
+                <div>
+                    <h3><?= htmlspecialchars($item['product_name']) ?></h3>
+                    <p>Price: ₹<?= number_format($item['price'], 2) ?> x <?= (int)$item['quantity'] ?> Quintal</p>
+                    <p><b>Total: ₹<?= number_format($item['price'] * $item['quantity'], 2) ?></b></p>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <h3 class="total-amount">Total Amount: ₹<?= number_format($totalPrice, 2) ?></h3>
+
+    <!-- Address Form -->
+    <h2>📍 Delivery Address</h2>
+    <form action="place_order.php" method="POST">
+        <div class="form-group"><input type="text" name="name" placeholder="Full Name" required></div>
+        <div class="form-group"><input type="text" name="address" placeholder="Address" required></div>
+        <div class="form-group"><input type="text" name="city" placeholder="City" required></div>
+        <div class="form-group"><input type="text" name="pincode" placeholder="Pincode" required></div>
+        <div class="form-group"><input type="text" name="phone" placeholder="Phone Number" required></div>
+        
+        <!-- Payment Methods -->
+        <h2>💳 Payment Method</h2>
+        <div class="form-group">
+            <select name="payment_method" required>
+                <option value="cod">Cash on Delivery</option>
+                <option value="upi">UPI</option>
+                <option value="card">Credit/Debit Card</option>
+            </select>
+        </div>
+
+        <input type="hidden" name="total_price" value="<?= $totalPrice ?>">
+        <button type="submit">✅ Confirm Order</button>
+    </form>
+</div>
+
+</body>
+</html>
